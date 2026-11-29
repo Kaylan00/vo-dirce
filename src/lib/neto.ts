@@ -135,7 +135,7 @@ export async function investigar(urlBruta: string): Promise<Dossie> {
     d.soPix = j.so_aceita_pix;
     d.temContagemRegressiva = j.tem_contagem_regressiva_ou_estoque_acabando;
     d.cnpjNoRodape = j.cnpj_no_rodape || undefined;
-    const daIA = (j.sinais_de_golpe || []).filter((s) => !/demonstra[cç][aã]o|projeto/i.test(s));
+    const daIA = (j.sinais_de_golpe || []).filter((s) => !/demonstra[cç][aã]o|projeto|n[aã]o [eé] real|exemplo|demo-/i.test(s));
     for (const s of daIA) d.sinais.push(s);
     sinaisIA = daIA.length;
     oficialDaIA = oficial || undefined;
@@ -177,13 +177,19 @@ export async function investigar(urlBruta: string): Promise<Dossie> {
   if (d.soPix) pontos += 1;
   if (d.temContagemRegressiva) pontos += 1;
   const p = valorReais(d.preco), po = valorReais(d.precoOriginal);
-  if (p && po && po > p && 1 - p / po >= 0.5) pontos += 1;
+  if (p && po && po > p && 1 - p / po >= 0.5) {
+    pontos += 1;
+    d.sinais.push(`${Math.round((1 - p / po) * 100)}% de desconto: de ${d.precoOriginal} por ${d.preco}.`);
+  }
   if (d.pix?.nome && !/(ltda|s\.?a\.?$|\bme\b|eireli|pagamentos|bank|banco)/i.test(d.pix.nome)) {
     pontos += 2;
     d.sinais.push(`O Pix vai pra ${d.pix.nome}, uma pessoa, não pra uma empresa.`);
   }
   if (d.marcaImitada) pontos += 2;
-  if (!d.cnpjNoRodape) pontos += 1;
+  if (!d.cnpjNoRodape && pagina.status === "fulfilled") {
+    pontos += 1;
+    d.sinais.push("Não mostra CNPJ em lugar nenhum.");
+  }
   if (d.reclamacoes.length) pontos += 1;
   d.sinais = [...new Set(d.sinais)];
   d.nivel = pontos >= 4 ? "falso" : pontos >= 2 ? "suspeito" : "sem sinais";
