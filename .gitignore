@@ -8,3 +8,6 @@ bot/.wwebjs_auth
 bot/.wwebjs_cache
 *.log
 tsconfig.tsbuildinfo
+
+.vercel
+_rascunhos
