@@ -21,6 +21,7 @@ export type Dossie = {
   reclamacoes: { titulo: string; url: string }[];
   pix?: Pix;
   nivel: "falso" | "suspeito" | "sem sinais";
+  oficial?: boolean;
   aviso?: string;
 };
 
@@ -168,6 +169,7 @@ export async function investigar(urlBruta: string): Promise<Dossie> {
     d.reclamacoes = [];
     d.marcaImitada = undefined;
     d.nivel = "sem sinais";
+    d.oficial = true;
     d.aviso = `Esse é o endereço oficial (${dominio}). Golpista costuma imitar esse site com um nome parecido, então confira se está escrito certinho.`;
     return d;
   }
