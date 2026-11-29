@@ -137,7 +137,7 @@ export async function investigar(urlBruta: string): Promise<Dossie> {
     d.soPix = j.so_aceita_pix;
     d.temContagemRegressiva = j.tem_contagem_regressiva_ou_estoque_acabando;
     d.cnpjNoRodape = j.cnpj_no_rodape || undefined;
-    const daIA = (j.sinais_de_golpe || []).filter((s) => !/demonstra[cç][aã]o|projeto|n[aã]o [eé] (uma loja )?(real|de verdade)|de verdade|exemplo|demo-/i.test(s));
+    const daIA = (j.sinais_de_golpe || []).filter((s) => !/demonstra[cç][aã]o|projeto|n[aã]o [eé] (uma loja )?(real|de verdade)|de verdade|exemplo|demo-/i.test(s) && !/copia e cola|frete|100% segur/i.test(s)).slice(0, 3);
     for (const s of daIA) d.sinais.push(s);
     sinaisIA = daIA.length;
     oficialDaIA = oficial || undefined;
