@@ -110,6 +110,35 @@ const RESERVA_ISCA = [
   "Ai, minha pressão subiu com essa correria. Vou deitar um pouquinho e depois a gente resolve, tá bom?",
 ];
 
+/** No modo reserva, a resposta segue o assunto da última mensagem do golpista. */
+const RESERVA_POR_ASSUNTO: [RegExp, string[]][] = [
+  [/https?:\/\/|www\.|\.com|\.shop|\.store|link|site|promo/i, [
+    "Ai que celular bonito! Mas cliquei aqui e abriu uma página toda vermelha, pedindo Pix. Meu neto disse que loja séria aceita cartão. Tem no cartão?",
+    "Abri o link e a letra é miudinha. Esse preço tá certo mesmo? Meu filho falou que quando é barato demais é cilada. Vou mostrar pra ele no domingo.",
+  ]],
+  [/c[oó]digo|sms|token|senha|central|seguran[cç]a|banco|compra suspeita/i, [
+    "Chegou um código sim, mas o papel tá escrito pra não passar pra ninguém. O senhor é do banco mesmo? Vou ligar no número do cartão pra confirmar, tá?",
+    "Meu filho, eu vou na agência amanhã cedo que lá eu resolvo olhando no olho da moça. Pelo telefone eu não passo nada não.",
+  ]],
+  [/sortead|pr[eê]mio|ganhou|parab[eé]ns|taxa|libera[cç][aã]o/i, [
+    "Ganhei? Ai que beleza! Mas se é prêmio por que eu que tenho que pagar? Desconta a taxa dos 5 mil e me manda o resto, ué.",
+    "Nunca ganhei nada nem em rifa de igreja! Vou contar pra Dalva. Me manda o papel do prêmio pelo correio que eu assino.",
+  ]],
+  [/pix|chave|transfer|deposit/i, [
+    "Pix eu sei fazer sim, meu neto me ensinou. Me manda a chave de novo que eu vou anotar no caderninho, a letra tá pequena.",
+    "Pronto, mandei! Saiu 18 reais. Era 1800? Ai, faltou os zero, Deus me livre.",
+    "O aplicativo do banco abriu uma tela azul aqui. Será que é o sinal do Wi-Fi? Meu neto que mexe nisso.",
+  ]],
+  [/troquei|n[uú]mero novo|sou eu|neto|filho/i, [
+    "Ai meu filho, desculpa a demora, tava tirando o bolo do forno. Quem é que tá falando mesmo?",
+    "Mudou de número de novo? Fala o nome do seu cachorro então, que eu sou esperta.",
+  ]],
+  [/urgente|r[aá]pido|logo|agora|para de enrolar|anda/i, [
+    "Calma, meu filho, que pressa! Peraí que a Dalva tá chamando no portão. Já volto, não sai daí não.",
+    "Ai, minha pressão subiu com essa correria. Vou deitar um pouquinho e depois a gente resolve, tá bom?",
+  ]],
+];
+
 export async function iscaResponder(conversa: Fala[]): Promise<{ texto: string; usouIA: boolean }> {
   if (temGemini()) {
     try {
@@ -122,5 +151,14 @@ export async function iscaResponder(conversa: Fala[]): Promise<{ texto: string; 
     }
   }
   const n = conversa.filter((f) => f.de === "vo").length;
-  return { texto: RESERVA_ISCA[n % RESERVA_ISCA.length], usouIA: false };
+  const ultima = [...conversa].reverse().find((f) => f.de === "golpista")?.texto || "";
+  const ja = new Set(conversa.filter((f) => f.de === "vo").map((f) => f.texto));
+  for (const [re, opcoes] of RESERVA_POR_ASSUNTO) {
+    if (re.test(ultima)) {
+      const nova = opcoes.find((o) => !ja.has(o));
+      if (nova) return { texto: nova, usouIA: false };
+    }
+  }
+  const livre = RESERVA_ISCA.filter((o) => !ja.has(o));
+  return { texto: (livre.length ? livre : RESERVA_ISCA)[n % (livre.length || RESERVA_ISCA.length)], usouIA: false };
 }

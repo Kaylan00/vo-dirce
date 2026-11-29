@@ -128,7 +128,8 @@ export async function investigar(urlBruta: string): Promise<Dossie> {
     const rotulo = so(oficial.split(".")[0] || "");
     const bateOficial = !!marcaK && rotulo.length >= 3 && (marcaK.includes(rotulo) || rotulo.includes(marcaK));
     const naCara = !!marcaK && (so(d.titulo || "").includes(marcaK) || so(dominio).includes(rotulo));
-    const marcaValida = bateOficial && naCara;
+    const oficialExiste = oficial ? await lookup(oficial).then(() => true, () => false) : false;
+    const marcaValida = bateOficial && naCara && oficialExiste;
     d.marcaImitada = marcaValida ? j.marca_imitada : undefined;
     d.siteOficialProvavel = marcaValida ? j.site_oficial_provavel : undefined;
     d.preco = j.preco || undefined;
@@ -136,7 +137,7 @@ export async function investigar(urlBruta: string): Promise<Dossie> {
     d.soPix = j.so_aceita_pix;
     d.temContagemRegressiva = j.tem_contagem_regressiva_ou_estoque_acabando;
     d.cnpjNoRodape = j.cnpj_no_rodape || undefined;
-    const daIA = (j.sinais_de_golpe || []).filter((s) => !/demonstra[cç][aã]o|projeto|n[aã]o [eé] real|exemplo|demo-/i.test(s));
+    const daIA = (j.sinais_de_golpe || []).filter((s) => !/demonstra[cç][aã]o|projeto|n[aã]o [eé] (uma loja )?(real|de verdade)|de verdade|exemplo|demo-/i.test(s));
     for (const s of daIA) d.sinais.push(s);
     sinaisIA = daIA.length;
     oficialDaIA = oficial || undefined;
@@ -181,6 +182,7 @@ export async function investigar(urlBruta: string): Promise<Dossie> {
   const p = valorReais(d.preco), po = valorReais(d.precoOriginal);
   if (p && po && po > p && 1 - p / po >= 0.5) {
     pontos += 1;
+    d.sinais = d.sinais.filter((x) => !/pre[cç]o|desconto|abaixo|barat/i.test(x));
     d.sinais.push(`${Math.round((1 - p / po) * 100)}% de desconto: de ${d.precoOriginal} por ${d.preco}.`);
   }
   if (d.pix?.nome && !/(ltda|s\.?a\.?$|\bme\b|eireli|pagamentos|bank|banco)/i.test(d.pix.nome)) {
