@@ -2,6 +2,8 @@
 
 **A vó que golpeia o golpista.** Uma vó de IA no WhatsApp que protege a família de golpe, enrola o golpista por horas e desmonta o golpe com a ajuda do neto, um agente com a Firecrawl.
 
+**Vídeo (2 min):** https://youtu.be/iN5m1HlEwrI · **Site:** https://vo-dirce.vercel.app
+
 Projeto do **Hack Brasil 2026**, trilha de **cibersegurança** (fraude e phishing). Feito por Kaylan Argollo, de Cachoeiro de Itapemirim (ES).
 
 ## O problema
