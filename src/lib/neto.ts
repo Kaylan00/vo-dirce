@@ -27,7 +27,7 @@ export type Dossie = {
 const SCHEMA = {
   type: "object",
   properties: {
-    marca_imitada: { type: "string", description: "Loja, banco, empresa ou órgão que a página tenta imitar. Vazio se for uma marca própria." },
+    marca_imitada: { type: "string", description: "A LOJA, banco, empresa ou órgão que o próprio site finge ser (pelo nome e logotipo do site), nunca a marca do produto que está à venda. Vazio se o site usa um nome próprio que não imita ninguém." },
     site_oficial_provavel: { type: "string", description: "Domínio oficial da marca imitada, se der pra saber." },
     produto_ou_servico: { type: "string" },
     preco: { type: "string" },
@@ -103,6 +103,7 @@ export async function investigar(urlBruta: string): Promise<Dossie> {
   if (pagina.status === "fulfilled") {
     const doc = pagina.value;
     const j = (doc.json || {}) as Extracao;
+    const md = doc.markdown || "";
     d.titulo = doc.metadata?.title as string | undefined;
     if (doc.screenshot?.startsWith("data:")) d.printBase64 = doc.screenshot;
     else if (doc.screenshot) d.printUrl = doc.screenshot;
@@ -113,14 +114,15 @@ export async function investigar(urlBruta: string): Promise<Dossie> {
     d.soPix = j.so_aceita_pix;
     d.temContagemRegressiva = j.tem_contagem_regressiva_ou_estoque_acabando;
     d.cnpjNoRodape = j.cnpj_no_rodape || undefined;
-    for (const s of j.sinais_de_golpe || []) d.sinais.push(s);
-    if (j.so_aceita_pix) d.sinais.push("Só aceita pagamento no Pix.");
-    if (j.tem_contagem_regressiva_ou_estoque_acabando) d.sinais.push("Contagem regressiva ou \"últimas unidades\" pra apressar.");
-    if (j.pede_senha_codigo_ou_dados_bancarios) d.sinais.push("Pede senha, código ou dado do banco.");
+    const daIA = (j.sinais_de_golpe || []).filter((s) => !/demonstra[cç][aã]o|projeto/i.test(s));
+    for (const s of daIA) d.sinais.push(s);
+    const tem = (re: RegExp) => daIA.some((s) => re.test(s));
+    if (j.so_aceita_pix && !tem(/pix/i)) d.sinais.push("Só aceita pagamento no Pix.");
+    if (j.tem_contagem_regressiva_ou_estoque_acabando && !tem(/contagem|regressiv|unidades|pressa/i)) d.sinais.push("Contagem regressiva ou \"últimas unidades\" pra apressar.");
+    if (j.pede_senha_codigo_ou_dados_bancarios && /senha|c[oó]digo|token/i.test(md)) d.sinais.push("Pede senha, código ou dado do banco.");
     if (j.marca_imitada && j.site_oficial_provavel && !dominio.endsWith(dominioDe(j.site_oficial_provavel))) {
       d.sinais.push(`Usa o nome de ${j.marca_imitada}, mas não está no site oficial (${dominioDe(j.site_oficial_provavel)}).`);
     }
-    const md = doc.markdown || "";
     const reBr = /000201[0-9A-Za-z.\-\/:@ _*]{20,400}?6304[0-9A-F]{4}/;
     const br = (j.chave_pix_ou_copia_e_cola || "").match(reBr) || md.match(reBr);
     if (br) d.pix = lerPix(br[0]);
