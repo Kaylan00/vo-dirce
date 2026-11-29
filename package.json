@@ -1,0 +1,27 @@
+{
+  "name": "vo-dirce",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Vó Dirce: a vó de IA que protege a família, enrola o golpista e desmonta o golpe. Hack Brasil 2026, trilha de cibersegurança.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "bot": "node bot/whatsapp.mjs"
+  },
+  "dependencies": {
+    "@google/genai": "^3.6.1",
+    "@mendable/firecrawl-js": "^4.57.0",
+    "next": "^15.5.29",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "5.9"
+  }
+}

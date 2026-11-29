@@ -1,0 +1,9 @@
+{
+  "name": "vo-dirce-bot",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Robô de WhatsApp da Vó Dirce. Roda no computador com um chip só pra Vó.",
+  "scripts": { "protetora": "node whatsapp.mjs", "isca": "node whatsapp.mjs --isca" },
+  "dependencies": { "qrcode-terminal": "^0.12.0", "whatsapp-web.js": "^1.26.0" }
+}
