@@ -71,6 +71,16 @@ function dominioDe(url: string): string {
   }
 }
 
+/** Sites oficiais conhecidos: o neto não acusa estes (golpe imita eles, mas eles não são o golpe). */
+const OFICIAIS = ["gov.br", "bb.com.br", "caixa.gov.br", "itau.com.br", "bradesco.com.br", "santander.com.br", "nubank.com.br", "inter.co", "c6bank.com.br", "picpay.com", "mercadopago.com.br", "mercadolivre.com.br", "magazineluiza.com.br", "magalu.com", "amazon.com.br", "amazon.com", "americanas.com.br", "casasbahia.com.br", "pontofrio.com.br", "shopee.com.br", "shein.com", "aliexpress.com", "correios.com.br", "apple.com", "samsung.com", "google.com", "youtube.com", "whatsapp.com", "instagram.com", "facebook.com", "netflix.com", "ifood.com.br", "uber.com", "olx.com.br", "kabum.com.br", "carrefour.com.br", "vivo.com.br", "claro.com.br", "tim.com.br", "serasa.com.br", "detran.es.gov.br"];
+const ehOficial = (dominio: string, extra?: string) =>
+  [...OFICIAIS, ...(extra ? [extra] : [])].some((o) => dominio === o || dominio.endsWith(`.${o}`));
+
+function valorReais(t?: string): number | undefined {
+  const m = (t || "").replace(/\s/g, "").match(/(\d{1,3}(?:\.\d{3})*|\d+)(?:,(\d{2}))?/);
+  return m ? Number(m[1].replace(/\./g, "")) + Number(m[2] || 0) / 100 : undefined;
+}
+
 const TLD_RUIM = /\.(shop|store|online|site|xyz|top|vip|click|link|cc|buzz|monster|sbs|cfd)$/i;
 
 export async function investigar(urlBruta: string): Promise<Dossie> {
@@ -89,7 +99,7 @@ export async function investigar(urlBruta: string): Promise<Dossie> {
       formats: [
         "markdown",
         { type: "screenshot", viewport: { width: 1280, height: 860 } },
-        { type: "json", schema: SCHEMA, prompt: "Você é um perito em golpes na internet no Brasil. Analise esta página e preencha os campos." },
+        { type: "json", schema: SCHEMA, prompt: "Você é um perito em golpes na internet no Brasil. Preencha os campos só com o que está escrito na página. Em sinais_de_golpe, liste apenas sinais concretos que você vê no texto; se a página parece de uma empresa legítima, deixe a lista vazia. Não invente." },
       ],
       onlyMainContent: false,
       timeout: 45000,
@@ -99,6 +109,8 @@ export async function investigar(urlBruta: string): Promise<Dossie> {
   ]);
 
   const d: Dossie = { url, dominio, investigado: true, sinais: [...sinaisDominio], reclamacoes: [], nivel: "sem sinais" };
+  let oficialDaIA: string | undefined;
+  let sinaisIA = 0;
 
   if (pagina.status === "fulfilled") {
     const doc = pagina.value;
@@ -125,6 +137,8 @@ export async function investigar(urlBruta: string): Promise<Dossie> {
     d.cnpjNoRodape = j.cnpj_no_rodape || undefined;
     const daIA = (j.sinais_de_golpe || []).filter((s) => !/demonstra[cç][aã]o|projeto/i.test(s));
     for (const s of daIA) d.sinais.push(s);
+    sinaisIA = daIA.length;
+    oficialDaIA = oficial || undefined;
     const tem = (re: RegExp) => daIA.some((s) => re.test(s));
     if (j.so_aceita_pix && !tem(/pix/i)) d.sinais.push("Só aceita pagamento no Pix.");
     if (j.tem_contagem_regressiva_ou_estoque_acabando && !tem(/contagem|regressiv|unidades|pressa/i)) d.sinais.push("Contagem regressiva ou \"últimas unidades\" pra apressar.");
@@ -148,8 +162,31 @@ export async function investigar(urlBruta: string): Promise<Dossie> {
     if (d.reclamacoes.length) d.sinais.push(`${d.reclamacoes.length} resultado(s) na web falando desse endereço junto com golpe ou reclamação.`);
   }
 
+  // Site oficial (lista conhecida ou o domínio oficial que a própria IA apontou): não acusa.
+  if (ehOficial(dominio, oficialDaIA)) {
+    d.sinais = [];
+    d.reclamacoes = [];
+    d.marcaImitada = undefined;
+    d.nivel = "sem sinais";
+    d.aviso = `Esse é o endereço oficial (${dominio}). Golpista costuma imitar esse site com um nome parecido, então confira se está escrito certinho.`;
+    return d;
+  }
+
+  // Pontos vêm de fatos que dá pra conferir; a opinião da IA vale no máximo 1 ponto.
+  let pontos = sinaisDominio.length + (sinaisIA > 0 ? 1 : 0);
+  if (d.soPix) pontos += 1;
+  if (d.temContagemRegressiva) pontos += 1;
+  const p = valorReais(d.preco), po = valorReais(d.precoOriginal);
+  if (p && po && po > p && 1 - p / po >= 0.5) pontos += 1;
+  if (d.pix?.nome && !/(ltda|s\.?a\.?$|\bme\b|eireli|pagamentos|bank|banco)/i.test(d.pix.nome)) {
+    pontos += 2;
+    d.sinais.push(`O Pix vai pra ${d.pix.nome}, uma pessoa, não pra uma empresa.`);
+  }
+  if (d.marcaImitada) pontos += 2;
+  if (!d.cnpjNoRodape) pontos += 1;
+  if (d.reclamacoes.length) pontos += 1;
   d.sinais = [...new Set(d.sinais)];
-  d.nivel = d.sinais.length >= 3 ? "falso" : d.sinais.length >= 1 ? "suspeito" : "sem sinais";
+  d.nivel = pontos >= 4 ? "falso" : pontos >= 2 ? "suspeito" : "sem sinais";
   return d;
 }
 
