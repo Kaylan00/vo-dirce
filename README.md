@@ -42,7 +42,7 @@ Site (/verificar, /golpista) ─┼─>  API Next.js  ─┬─>  Gemini: análi
 - `src/lib/caderneta.ts`: caderneta e placar.
 - `bot/whatsapp.mjs`: robô de WhatsApp com os dois modos.
 
-Sem a chave do Gemini, a Vó funciona no **modo reserva**: análise por regras e respostas de roteiro. Sem a chave da Firecrawl, o neto só olha o endereço.
+Sem a chave do Gemini, a Vó funciona no **modo reserva**: análise por regras e respostas de roteiro. Sem a chave da Firecrawl, o neto abre a página sozinho (sem print), com proteção contra endereço de rede interna. O neto nunca acusa site oficial: pontua só por fato que dá pra conferir (Pix pra pessoa física, desconto acima de 50%, sem CNPJ, contagem regressiva, marca imitada).
 
 ## Rodar
 
