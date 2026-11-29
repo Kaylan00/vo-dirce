@@ -81,13 +81,7 @@ export async function investigar(urlBruta: string): Promise<Dossie> {
   if (/(promo|oferta|natal|black|desconto|liquida|premio|resgate|beneficio|atualiza)/i.test(dominio)) sinaisDominio.push("O endereço mistura nome de marca com palavra de promoção.");
   if ((dominio.match(/-/g) || []).length >= 2) sinaisDominio.push("Endereço cheio de hífens, jeito comum de imitar site de marca.");
 
-  if (!temFirecrawl()) {
-    return {
-      url, dominio, investigado: false, sinais: sinaisDominio, reclamacoes: [],
-      nivel: sinaisDominio.length ? "suspeito" : "sem sinais",
-      aviso: "A Firecrawl está sem chave, então o neto só olhou o endereço.",
-    };
-  }
+  if (!temFirecrawl()) return lerDireto(url, dominio, sinaisDominio);
 
   const cliente = fc();
   const [pagina, busca] = await Promise.allSettled([
@@ -157,4 +151,91 @@ export async function procurarVitimas(termo: string): Promise<{ titulo: string; 
   } catch {
     return [];
   }
+}
+
+/* ---------- Modo sem Firecrawl: o neto abre a página sozinho (sem print) ---------- */
+
+import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
+
+function ipPrivado(ip: string): boolean {
+  if (isIP(ip) === 6) return /^(::1|fc|fd|fe80|::ffff:(10|127|192\.168|172\.(1[6-9]|2\d|3[01]))\.)/i.test(ip) || ip === "::";
+  const [a, b] = ip.split(".").map(Number);
+  return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+}
+
+/** Só busca endereço público http(s): bloqueia localhost e rede interna (evita SSRF). */
+async function enderecoSeguro(u: URL): Promise<boolean> {
+  if (!/^https?:$/.test(u.protocol)) return false;
+  if (/^(localhost|.*\.local|.*\.internal)$/i.test(u.hostname)) return false;
+  try {
+    const ips = isIP(u.hostname) ? [{ address: u.hostname }] : await lookup(u.hostname, { all: true });
+    return ips.length > 0 && ips.every((i) => !ipPrivado(i.address));
+  } catch {
+    return false;
+  }
+}
+
+async function baixar(url: string): Promise<string | null> {
+  let atual = new URL(url);
+  for (let i = 0; i < 4; i++) {
+    if (!(await enderecoSeguro(atual))) return null;
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 9000);
+    try {
+      const r = await fetch(atual, { redirect: "manual", signal: ctrl.signal, headers: { "User-Agent": "Mozilla/5.0 (VoDirce; verificador de golpe)", Accept: "text/html" } });
+      if (r.status >= 300 && r.status < 400 && r.headers.get("location")) { atual = new URL(r.headers.get("location") as string, atual); continue; }
+      if (!r.ok || !(r.headers.get("content-type") || "").includes("html")) return null;
+      const buf = await r.arrayBuffer();
+      return new TextDecoder("utf-8").decode(buf.slice(0, 1_500_000));
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(t);
+    }
+  }
+  return null;
+}
+
+async function lerDireto(url: string, dominio: string, sinaisDominio: string[]): Promise<Dossie> {
+  const d: Dossie = { url, dominio, investigado: false, sinais: [...sinaisDominio], reclamacoes: [], nivel: "sem sinais" };
+  const html = await baixar(url);
+  if (!html) {
+    d.aviso = "O neto não conseguiu abrir a página. Às vezes golpista derruba o site assim que é denunciado.";
+    d.nivel = d.sinais.length ? "suspeito" : "sem sinais";
+    return d;
+  }
+  d.investigado = true;
+  const titulo = (html.match(/<title[^>]*>([^<]{1,200})<\/title>/i) || [])[1]?.trim();
+  d.titulo = titulo;
+  const texto = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ");
+
+  const precos = (texto.match(/R\$\s?\d{1,3}(?:\.\d{3})*,\d{2}/g) || []).map((p) => ({ p, v: Number(p.replace(/[^\d,]/g, "").replace(",", ".")) }));
+  if (precos.length >= 2) {
+    const ord = [...precos].sort((a, b) => a.v - b.v);
+    d.preco = ord[0].p; d.precoOriginal = ord[ord.length - 1].p;
+    const desc = Math.round((1 - ord[0].v / ord[ord.length - 1].v) * 100);
+    if (desc >= 50) d.sinais.push(`Desconto de ${desc}%, grande demais pra ser verdade.`);
+  }
+  const pix = /\bpix\b/i.test(texto);
+  const outros = /cart[aã]o de cr[eé]dito|boleto|parcel/i.test(texto);
+  if (pix) { d.soPix = !outros; if (!outros) d.sinais.push("Só aceita pagamento no Pix."); }
+  if (/termina em|acaba em|restam s[oó]|[uú]ltimas unidades|s[oó] hoje/i.test(texto)) d.sinais.push("Contagem regressiva ou \"últimas unidades\" pra apressar.");
+  if (/site blindado|compra 100% segura|site seguro/i.test(texto)) d.sinais.push("Usa selo de \"site seguro\" escrito no próprio texto, sem certificação de verdade.");
+  const cnpj = texto.match(/\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b/);
+  if (cnpj) d.cnpjNoRodape = cnpj[0]; else d.sinais.push("Não mostra CNPJ na página.");
+  if (titulo) {
+    const marca = titulo.split(/[|\-–:]/)[0].trim();
+    const chave = marca.toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (chave.length >= 4 && dominio.replace(/[^a-z0-9]/g, "").includes(chave) && dominio.replace(/\.(com|br|net|shop|store|online|site)/g, "").length > chave.length + 3) {
+      d.marcaImitada = marca;
+      d.sinais.push(`Usa o nome ${marca} num endereço com palavras a mais, jeito comum de imitar a loja oficial.`);
+    }
+  }
+  const br = texto.match(/000201[0-9A-Za-z.\-\/:@ _*]{20,400}?6304[0-9A-F]{4}/);
+  if (br) { d.pix = lerPix(br[0]); if (d.pix.nome) d.sinais.push(`O Pix vai pra ${d.pix.nome}, não pra uma empresa.`); }
+  d.sinais = [...new Set(d.sinais)];
+  d.nivel = d.sinais.length >= 3 ? "falso" : d.sinais.length >= 1 ? "suspeito" : "sem sinais";
+  d.aviso = "O neto abriu a página sozinho (sem a Firecrawl, então sem print e sem busca de reclamações).";
+  return d;
 }
