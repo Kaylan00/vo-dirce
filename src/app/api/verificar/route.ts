@@ -33,6 +33,28 @@ export async function POST(req: Request) {
   }
   const pix = ex.pixCopiaECola.map((p) => lerPix(p));
 
+  // A Vó escuta o neto: se ele provou que o site é falso, a resposta dela acompanha.
+  const falso = dossies.find((d) => d.nivel === "falso");
+  const suspeito = dossies.find((d) => d.nivel === "suspeito");
+  if (falso) {
+    analise.veredito = "golpe";
+    if (["outro", "link suspeito"].includes(String(analise.tipo))) analise.tipo = "loja falsa";
+    analise.motivos = [`O neto abriu ${falso.dominio} e achou ${falso.sinais.length} sinais de site falso.`, ...analise.motivos];
+    if (!analise.usouIA || !/golpe|falso|falsa/i.test(analise.respostaVo)) {
+      analise.respostaVo = falso.pix?.nome
+        ? `Fia, o neto abriu esse site e é loja falsa. O Pix vai pra ${falso.pix.nome}, uma pessoa, e não pra empresa nenhuma. Não paga nada, viu?`
+        : "Fia, o neto abriu esse site e é loja falsa. Não clica, não paga e não passa dado nenhum, viu?";
+    }
+  } else if (suspeito && analise.veredito === "parece_ok") {
+    analise.veredito = "suspeito";
+    analise.motivos = [`O neto abriu ${suspeito.dominio} e achou coisa estranha.`, ...analise.motivos];
+    analise.respostaVo = "Hum, o neto abriu esse site e achou coisa esquisita. Antes de pagar, confere a loja pelo nome no Reclame Aqui e prefere cartão, fia.";
+  } else if (naCaderneta.length && analise.veredito !== "golpe") {
+    analise.veredito = "golpe";
+    analise.motivos = [`Já tá na caderneta: denunciado ${naCaderneta[0].item.denuncias} vez(es) como ${naCaderneta[0].item.golpe}.`, ...analise.motivos];
+    analise.respostaVo = "Fia, esse aí já tá na minha caderneta, outras famílias já denunciaram. Não paga nada.";
+  }
+
   const ehGolpe = analise.veredito === "golpe" || dossies.some((d) => d.nivel === "falso") || naCaderneta.length > 0;
   if (ehGolpe) {
     await somar("golpesBarrados", 1);
