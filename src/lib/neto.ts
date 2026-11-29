@@ -107,8 +107,17 @@ export async function investigar(urlBruta: string): Promise<Dossie> {
     d.titulo = doc.metadata?.title as string | undefined;
     if (doc.screenshot?.startsWith("data:")) d.printBase64 = doc.screenshot;
     else if (doc.screenshot) d.printUrl = doc.screenshot;
-    d.marcaImitada = j.marca_imitada || undefined;
-    d.siteOficialProvavel = j.site_oficial_provavel || undefined;
+    // Só conta como marca imitada se a marca bate com o site oficial e aparece no nome ou no endereço do próprio site
+    // (evita confundir a marca do produto à venda com a loja que o site finge ser).
+    const so = (x: string) => x.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "");
+    const marcaK = so(j.marca_imitada || "");
+    const oficial = j.site_oficial_provavel ? dominioDe(j.site_oficial_provavel) : "";
+    const rotulo = so(oficial.split(".")[0] || "");
+    const bateOficial = !!marcaK && rotulo.length >= 3 && (marcaK.includes(rotulo) || rotulo.includes(marcaK));
+    const naCara = !!marcaK && (so(d.titulo || "").includes(marcaK) || so(dominio).includes(rotulo));
+    const marcaValida = bateOficial && naCara;
+    d.marcaImitada = marcaValida ? j.marca_imitada : undefined;
+    d.siteOficialProvavel = marcaValida ? j.site_oficial_provavel : undefined;
     d.preco = j.preco || undefined;
     d.precoOriginal = j.preco_original || undefined;
     d.soPix = j.so_aceita_pix;
@@ -120,8 +129,8 @@ export async function investigar(urlBruta: string): Promise<Dossie> {
     if (j.so_aceita_pix && !tem(/pix/i)) d.sinais.push("Só aceita pagamento no Pix.");
     if (j.tem_contagem_regressiva_ou_estoque_acabando && !tem(/contagem|regressiv|unidades|pressa/i)) d.sinais.push("Contagem regressiva ou \"últimas unidades\" pra apressar.");
     if (j.pede_senha_codigo_ou_dados_bancarios && /senha|c[oó]digo|token/i.test(md)) d.sinais.push("Pede senha, código ou dado do banco.");
-    if (j.marca_imitada && j.site_oficial_provavel && !dominio.endsWith(dominioDe(j.site_oficial_provavel))) {
-      d.sinais.push(`Usa o nome de ${j.marca_imitada}, mas não está no site oficial (${dominioDe(j.site_oficial_provavel)}).`);
+    if (marcaValida && !dominio.endsWith(oficial)) {
+      d.sinais.push(`Usa o nome de ${j.marca_imitada}, mas não está no site oficial (${oficial}).`);
     }
     const reBr = /000201[0-9A-Za-z.\-\/:@ _*]{20,400}?6304[0-9A-F]{4}/;
     const br = (j.chave_pix_ou_copia_e_cola || "").match(reBr) || md.match(reBr);
